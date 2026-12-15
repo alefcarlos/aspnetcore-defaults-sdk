@@ -8,7 +8,6 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Scalar.AspNetCore" />
-    <PackageReference Include="Microsoft.Bcl.Cryptography" />
 
   </ItemGroup>
   <ItemGroup>
