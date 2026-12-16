@@ -38,6 +38,8 @@ public sealed class AuthenticationDefaultsBuilder
             SetDefaultScheme(AuthenticationDefaults.DotnetUserJwtScheme);
         }
 
+        Services.AddSingleton<TokenAuditChannel>();
+        Services.AddHostedService<TokenAuditReaderService>();
         Services.AddJwtBearerOpenApiTransformers();
         Services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<JwtBearerOptions>, ConfigureJwtBearerOptionsDefaults>());
 
