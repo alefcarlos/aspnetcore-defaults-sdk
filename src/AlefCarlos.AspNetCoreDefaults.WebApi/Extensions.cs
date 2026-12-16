@@ -14,7 +14,8 @@ public static class Extensions
     public static WebApplicationBuilder AddWebApiDefaults(this WebApplicationBuilder builder, Action<ApplicationMetadata>? configureApp = null)
     {
         builder.AddDefaults(configureApp);
-
+        builder.Services.AddSingleton<InstrumentationSource>();
+        
         builder.Services.ConfigureHttpJsonOptions(options =>
         {
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -33,6 +34,12 @@ public static class Extensions
         {
             options.AddDocumentTransformer<OpenApiInfoTransformer>();
         });
+
+        builder.Services.AddOpenTelemetry()
+            .WithMetrics(metrics =>
+            {
+                metrics.AddMeter(InstrumentationSource.METER_NAME);
+            });
 
         return builder;
     }

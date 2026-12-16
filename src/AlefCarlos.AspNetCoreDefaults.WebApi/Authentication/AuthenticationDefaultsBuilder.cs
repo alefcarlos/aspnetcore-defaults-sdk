@@ -39,7 +39,8 @@ public sealed class AuthenticationDefaultsBuilder
         }
 
         Services.AddSingleton<TokenAuditChannel>();
-        Services.AddHostedService<TokenAuditReaderService>();
+        Services.AddSingleton<ITokenAuditWriter, ChannelTokenAuditWriter>();
+        Services.AddHostedService<TokenAuditBackgroundService>();
         Services.AddJwtBearerOpenApiTransformers();
         Services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<JwtBearerOptions>, ConfigureJwtBearerOptionsDefaults>());
 

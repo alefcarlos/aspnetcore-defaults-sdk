@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
@@ -37,27 +38,60 @@ internal class ConfigureJwtBearerOptionsDefaults : IPostConfigureOptions<JwtBear
         {
             await inner(context);
 
-            var azp = context.Principal?.FindFirst("azp")?.Value ?? "unknown";
+            var iss = context.SecurityToken.Issuer;
+            var azp = context.Principal!.FindFirst("azp")?.Value ?? "unknown";
 
-            var channel = context.HttpContext.RequestServices.GetRequiredService<TokenAuditChannel>();
-            channel.Instance.Writer.TryWrite(CreateAuditEvent("access.token.validated", azp, context.HttpContext));
+            Activity.Current?.SetTag("token.validated.iss", iss);
+            Activity.Current?.SetTag("token.validated.azp", azp);
+
+            var channel = context.HttpContext.RequestServices.GetRequiredService<ITokenAuditWriter>();
+            channel.TryWrite(CreateAuditEvent("access.token.validated", iss, azp, context.HttpContext));
         }
 
         return CallbackAsync;
     }
 
-    static TokenAuditEvent CreateAuditEvent(string eventName, string azp, HttpContext httpContext)
+    static TokenAuditEvent CreateAuditEvent(string eventName, string issuer, string azp, HttpContext httpContext)
     {
         var method = SanitizeLogValue(httpContext.Request.Method);
         var path = SanitizeLogValue(httpContext.Request.Path.Value ?? "/");
 
-        return new TokenAuditEvent(eventName, DateTimeOffset.Now, azp, method, path);
+        return new TokenAuditEvent(eventName, DateTime.UtcNow, issuer, azp, method, path);
     }
 
     static string SanitizeLogValue(string value) => value.Replace("\r", string.Empty).Replace("\n", string.Empty);
 }
 
-public record TokenAuditEvent(string EventName, DateTimeOffset Timestamp, string Azp, string HttpMethod, string HttpPath);
+public record TokenAuditEvent(string EventName, DateTime Timestamp, string Issuer, string Azp, string HttpMethod, string HttpPath);
+
+public interface ITokenAuditWriter
+{
+    bool TryWrite(TokenAuditEvent auditEvent);
+}
+
+internal sealed class ChannelTokenAuditWriter : ITokenAuditWriter
+{
+    private readonly TokenAuditChannel _channel;
+    private readonly InstrumentationSource _metrics;
+
+    public ChannelTokenAuditWriter(TokenAuditChannel channel, InstrumentationSource metrics)
+    {
+        _channel = channel;
+        _metrics = metrics;
+    }
+
+    public bool TryWrite(TokenAuditEvent auditEvent)
+    {
+        var written = _channel.Instance.Writer.TryWrite(auditEvent);
+
+        if (!written)
+        {
+            _metrics.TokenAuditDroppedInc();
+        }
+
+        return written;
+    }
+}
 
 public class TokenAuditChannel
 {
@@ -65,15 +99,15 @@ public class TokenAuditChannel
     {
         SingleWriter = false,
         SingleReader = true,
-        FullMode = BoundedChannelFullMode.DropOldest
+        FullMode = BoundedChannelFullMode.Wait
     });
 }
 
-public class TokenAuditReaderService : BackgroundService
+public class TokenAuditBackgroundService : BackgroundService
 {
     private readonly TokenAuditChannel _channel;
 
-    public TokenAuditReaderService(TokenAuditChannel channel)
+    public TokenAuditBackgroundService(TokenAuditChannel channel)
     {
         _channel = channel;
     }
@@ -85,7 +119,7 @@ public class TokenAuditReaderService : BackgroundService
 
         await foreach (var evt in reader.ReadAllAsync(stoppingToken))
         {
-            Console.WriteLine($"[{evt.EventName}] ts={evt.Timestamp:u} azp={evt.Azp} htm={evt.HttpMethod} htp={evt.HttpPath}");
+            Console.WriteLine($"[{evt.EventName}] ts={evt.Timestamp:o} iss={evt.Issuer} azp={evt.Azp} htm={evt.HttpMethod} htp={evt.HttpPath}");
         }
     }
 }
