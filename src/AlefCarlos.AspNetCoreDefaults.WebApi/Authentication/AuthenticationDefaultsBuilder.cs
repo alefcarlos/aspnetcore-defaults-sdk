@@ -1,3 +1,4 @@
+using AlefCarlos.AspNetCoreDefaults.WebApi.Authentication.TokenAudit;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;

@@ -1,10 +1,9 @@
 using System.Diagnostics;
-using System.Threading.Channels;
+using AlefCarlos.AspNetCoreDefaults.WebApi.Authentication.TokenAudit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AmbientMetadata;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace AlefCarlos.AspNetCoreDefaults.WebApi.Authentication;
@@ -60,66 +59,4 @@ internal class ConfigureJwtBearerOptionsDefaults : IPostConfigureOptions<JwtBear
     }
 
     static string SanitizeLogValue(string value) => value.Replace("\r", string.Empty).Replace("\n", string.Empty);
-}
-
-public record TokenAuditEvent(string EventName, DateTime Timestamp, string Issuer, string Azp, string HttpMethod, string HttpPath);
-
-public interface ITokenAuditWriter
-{
-    bool TryWrite(TokenAuditEvent auditEvent);
-}
-
-internal sealed class ChannelTokenAuditWriter : ITokenAuditWriter
-{
-    private readonly TokenAuditChannel _channel;
-    private readonly InstrumentationSource _metrics;
-
-    public ChannelTokenAuditWriter(TokenAuditChannel channel, InstrumentationSource metrics)
-    {
-        _channel = channel;
-        _metrics = metrics;
-    }
-
-    public bool TryWrite(TokenAuditEvent auditEvent)
-    {
-        var written = _channel.Instance.Writer.TryWrite(auditEvent);
-
-        if (!written)
-        {
-            _metrics.TokenAuditDroppedInc();
-        }
-
-        return written;
-    }
-}
-
-public class TokenAuditChannel
-{
-    public Channel<TokenAuditEvent> Instance { get; } = Channel.CreateBounded<TokenAuditEvent>(new BoundedChannelOptions(capacity: 10_000)
-    {
-        SingleWriter = false,
-        SingleReader = true,
-        FullMode = BoundedChannelFullMode.Wait
-    });
-}
-
-public class TokenAuditBackgroundService : BackgroundService
-{
-    private readonly TokenAuditChannel _channel;
-
-    public TokenAuditBackgroundService(TokenAuditChannel channel)
-    {
-        _channel = channel;
-    }
-
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        var reader = _channel.Instance.Reader;
-
-        await foreach (var evt in reader.ReadAllAsync(stoppingToken))
-        {
-            Console.WriteLine($"[{evt.EventName}] ts={evt.Timestamp:o} iss={evt.Issuer} azp={evt.Azp} htm={evt.HttpMethod} htp={evt.HttpPath}");
-        }
-    }
 }
