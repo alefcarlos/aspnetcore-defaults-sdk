@@ -38,7 +38,7 @@ public static class Extensions
         builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics =>
             {
-                metrics.AddMeter(InstrumentationSource.METER_NAME);
+                metrics.AddMeter(InstrumentationSource.MeterName);
             });
 
         return builder;

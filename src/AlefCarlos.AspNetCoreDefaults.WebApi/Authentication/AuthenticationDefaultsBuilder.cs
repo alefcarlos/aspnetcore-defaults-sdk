@@ -28,6 +28,13 @@ public sealed class AuthenticationDefaultsBuilder
         Services.ConfigureOptions<ConfigureAuthorizationDefaultsOption>();
         services.ConfigureOptions<ConfigureAuthorizationOptions>();
         Services.AddSingleton<IAuthorizationPolicyProvider, MultiSchemeAuthorizationPolicyProvider>();
+
+        Services.AddSingleton<TokenAuditChannel>();
+        Services.AddSingleton<ITokenAuditWriter, ChannelTokenAuditWriter>();
+        Services.AddHostedService<TokenAuditBackgroundService>();
+        
+        // https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/wiki/App-Context-Switches-in-IdentityModel#donotscrubexceptions
+        AppContext.SetSwitch("Switch.Microsoft.IdentityModel.DoNotScrubExceptions", true);
     }
 
     public AuthenticationDefaultsBuilder AddJwtBearerDefaults()
@@ -39,9 +46,6 @@ public sealed class AuthenticationDefaultsBuilder
             SetDefaultScheme(AuthenticationDefaults.DotnetUserJwtScheme);
         }
 
-        Services.AddSingleton<TokenAuditChannel>();
-        Services.AddSingleton<ITokenAuditWriter, ChannelTokenAuditWriter>();
-        Services.AddHostedService<TokenAuditBackgroundService>();
         Services.AddJwtBearerOpenApiTransformers();
         Services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<JwtBearerOptions>, ConfigureJwtBearerOptionsDefaults>());
 

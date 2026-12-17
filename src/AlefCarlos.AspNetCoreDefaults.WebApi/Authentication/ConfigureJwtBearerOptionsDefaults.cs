@@ -37,17 +37,29 @@ internal class ConfigureJwtBearerOptionsDefaults : IPostConfigureOptions<JwtBear
         {
             await inner(context);
 
-            var iss = context.SecurityToken.Issuer;
-            var azp = context.Principal!.FindFirst("azp")?.Value ?? "unknown";
-
-            Activity.Current?.SetTag("token.validated.iss", iss);
-            Activity.Current?.SetTag("token.validated.azp", azp);
-
-            var channel = context.HttpContext.RequestServices.GetRequiredService<ITokenAuditWriter>();
-            channel.TryWrite(CreateAuditEvent("access.token.validated", iss, azp, context.HttpContext));
+            AuditToken(context);
         }
 
         return CallbackAsync;
+    }
+
+    private static void AuditToken(TokenValidatedContext context)
+    {
+        if (context.Result is { Succeeded: false })
+        {
+            return;
+        }
+
+        var channel = context.HttpContext.RequestServices.GetRequiredService<ITokenAuditWriter>();
+
+        var iss = context.SecurityToken.Issuer;
+        var azp = context.Principal!.FindFirst("azp")?.Value ?? "unknown";
+
+        Activity.Current?.SetTag("authentication.token.validated.iss", iss);
+        Activity.Current?.SetTag("authentication.token.validated.azp", azp);
+
+        channel.TryWrite(CreateAuditEvent("authentication.token.validated", iss, azp, context.HttpContext));
+        return;
     }
 
     static TokenAuditEvent CreateAuditEvent(string eventName, string issuer, string azp, HttpContext httpContext)

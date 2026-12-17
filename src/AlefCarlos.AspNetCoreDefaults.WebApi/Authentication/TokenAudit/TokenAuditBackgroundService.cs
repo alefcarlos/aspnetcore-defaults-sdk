@@ -11,7 +11,6 @@ internal class TokenAuditBackgroundService : BackgroundService
         _channel = channel;
     }
 
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var reader = _channel.Instance.Reader;
